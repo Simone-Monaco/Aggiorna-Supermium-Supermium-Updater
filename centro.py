@@ -7,7 +7,8 @@ import xml.etree.ElementTree as ET
 
 DATI = os.path.join(os.environ.get("APPDATA", "."), "AggiornaSupermium")
 CONFIG = os.path.join(DATI, "config.json")
-PREDEFINITE = {"ore": 1, "avvio": True, "backup": True}
+PREDEFINITE = {"ore": 1, "avvio": True, "backup": True, "tema": "predefinito"}
+TEMI = ("predefinito", "classico", "aero")
 finestra = None
 
 
@@ -18,6 +19,8 @@ def leggi():
             c.update(json.load(f))
     except (OSError, ValueError):
         pass
+    if c.get("tema") not in TEMI:
+        c["tema"] = "predefinito"
     return c
 
 
@@ -25,6 +28,46 @@ def scrivi(c):
     os.makedirs(DATI, exist_ok=True)
     with open(CONFIG, "w") as f:
         json.dump(c, f)
+
+
+def applica_stile_centro(finestra_ctrl, tema):
+    stile = ttk.Style(finestra_ctrl)
+    if tema == "classico":
+        for nome in ("clam", "alt", "default"):
+            if nome in stile.theme_names():
+                stile.theme_use(nome)
+                break
+        finestra_ctrl.configure(bg="#f0f0f0")
+        stile.configure(".", background="#f0f0f0", foreground="#111111", font=("Segoe UI", 9))
+        stile.configure("TFrame", background="#f0f0f0")
+        stile.configure("TLabel", background="#f0f0f0", foreground="#111111")
+        stile.configure("TCheckbutton", background="#f0f0f0", foreground="#111111")
+        stile.configure("TButton", background="#e1e1e1", foreground="#111111", padding=4)
+        stile.map("TButton", background=[("active", "#d0d0d0")])
+        stile.configure("TNotebook", background="#e6e6e6")
+        stile.configure("TNotebook.Tab", background="#dcdcdc", foreground="#111111", padding=(8, 3))
+        stile.map("TNotebook.Tab", background=[("selected", "#ffffff")])
+    elif tema == "aero":
+        for nome in ("vista", "xpnative", "winnative", "default"):
+            if nome in stile.theme_names():
+                stile.theme_use(nome)
+                break
+        finestra_ctrl.configure(bg="#dce9f7")
+    else:
+        for nome in ("clam", "alt", "default"):
+            if nome in stile.theme_names():
+                stile.theme_use(nome)
+                break
+        finestra_ctrl.configure(bg="#cfe8c8")
+        stile.configure(".", background="#d8eed2", foreground="#0d2612", font=("Segoe UI", 9))
+        stile.configure("TFrame", background="#d8eed2")
+        stile.configure("TLabel", background="#d8eed2", foreground="#0d2612")
+        stile.configure("TCheckbutton", background="#d8eed2", foreground="#0d2612")
+        stile.configure("TButton", background="#9fd48e", foreground="#0b2410", padding=4)
+        stile.map("TButton", background=[("active", "#86c473")])
+        stile.configure("TNotebook", background="#c2e2b8")
+        stile.configure("TNotebook.Tab", background="#b4dc9e", foreground="#0d2612", padding=(8, 3))
+        stile.map("TNotebook.Tab", background=[("selected", "#eaf7e6")])
 
 
 def _html(nodo):
@@ -110,6 +153,9 @@ def apri(radice, app):
     for quadro, nome in ((notizie, "Notizie (feed)"), (opzioni, "Impostazioni"), (browser, "Supermium")):
         schede.add(quadro, text=nome)
 
+    c = leggi()
+    applica_stile_centro(f, c.get("tema", "predefinito"))
+
     # notizie: elenco in alto, pulsanti in basso
     elenco = tk.Listbox(notizie, font=("Segoe UI", 9))
     elenco.pack(fill="both", expand=True)
@@ -139,18 +185,30 @@ def apri(radice, app):
                           ("Controlla aggiornamenti", lambda: app["controllo_manuale"](radice))):
         ttk.Button(riga, text=testo, command=azione).pack(side="left", padx=(0, 6))
 
-    c = leggi()
     ore = tk.StringVar(value=str(c["ore"]))
     avvio = tk.BooleanVar(value=c["avvio"])
     backup = tk.BooleanVar(value=c["backup"])
+    tema = tk.StringVar(value=c.get("tema", "predefinito"))
+
     ttk.Label(opzioni, text="Controlla il feed ogni (ore):").pack(anchor="w")
     ttk.Combobox(opzioni, textvariable=ore, values=("1", "3", "6", "12", "24"),
                  state="readonly", width=6).pack(anchor="w", pady=(2, 10))
     ttk.Checkbutton(opzioni, text="Avvia all'accesso di Windows", variable=avvio).pack(anchor="w")
     ttk.Checkbutton(opzioni, text="Salva i preferiti prima di aggiornare", variable=backup).pack(anchor="w")
 
+    ttk.Label(opzioni, text="Tema:").pack(anchor="w", pady=(8, 0))
+    ttk.Combobox(opzioni, textvariable=tema, values=TEMI,
+                 state="readonly", width=16).pack(anchor="w", pady=(2, 10))
+
     def salva():
-        scrivi({"ore": int(ore.get()), "avvio": avvio.get(), "backup": backup.get()})
+        nuovo_tema = tema.get() if tema.get() in TEMI else "predefinito"
+        scrivi({
+            "ore": int(ore.get()),
+            "avvio": avvio.get(),
+            "backup": backup.get(),
+            "tema": nuovo_tema,
+        })
+        applica_stile_centro(f, nuovo_tema)
         app["registra_avvio"]()
         messagebox.showinfo("Impostazioni", "Impostazioni salvate.", parent=f)
 
